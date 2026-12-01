@@ -45,8 +45,10 @@ function encryptPDF(path, password, originalPassword) {
         throw new Error('不是普通文件（符号链接不会处理）');
     var doc = $.PDFDocument.alloc.initWithURL(url);
     if (!doc) throw new Error('无法读取 PDF');
-    var inputPassword = originalPassword === undefined ? password : originalPassword;
-    if (doc.isEncrypted && !doc.unlockWithPassword(inputPassword))
+    // PDFKit opens files with an empty user password even when they have permissions restrictions.
+    var locked = doc.isLocked;
+    var inputPassword = locked ? (originalPassword === undefined ? password : originalPassword) : '';
+    if (locked && !doc.unlockWithPassword(inputPassword))
         throw new Error('原密码错误，原文件未修改');
     var count = Number(doc.pageCount);
     if (!count) throw new Error('PDF 没有页面');
@@ -105,11 +107,11 @@ function run(input, parameters) {
             if (password === confirm) break;
             app.displayDialog('两次输入的密码不一致，请重新输入。', {buttons:['好'], defaultButton:'好'});
         }
-        var hasEncrypted = paths.some(function(path) {
+        var hasLocked = paths.some(function(path) {
             var doc = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(path));
-            return doc && doc.isEncrypted;
+            return doc && doc.isLocked;
         });
-        if (hasEncrypted) originalPassword = app.displayDialog('选中内容包含已加密 PDF。请输入它们的原密码（整批共用）。\n将直接重新加密为 AES-256，不保存明文副本。', {
+        if (hasLocked) originalPassword = app.displayDialog('选中内容包含需要密码才能打开的 PDF。请输入这些文件的原密码（整批共用）。\n将直接重新加密为 AES-256，不保存明文副本。', {
             withTitle:'升级为 AES-256', defaultAnswer:'', hiddenAnswer:true,
             buttons:['取消','开始加密'], defaultButton:'开始加密', cancelButton:'取消'
         }).textReturned;

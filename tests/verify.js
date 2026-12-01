@@ -5,6 +5,14 @@ function verifyEncryption(args) {
     pdf.insertPageAtIndex($.PDFPage.alloc.init, 0);
     if (!pdf.writeToFile(path)) throw Error('Cannot create test PDF');
     var password = 'test-only $`"123';
+    var restricted = args[0] + '/仅限制权限.pdf';
+    qpdfJob({inputFile:path, outputFile:restricted, allowWeakCrypto:'',
+        encrypt:{userPassword:'', ownerPassword:'permissions-test-only', '40bit':{extract:'n', modify:'none'}}});
+    var restrictedDoc = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(restricted));
+    if (!restrictedDoc || !restrictedDoc.isEncrypted || restrictedDoc.isLocked)
+        throw Error('Permissions-only fixture must open without a password');
+    encryptPDF(restricted, password, 'password-for-another-file-in-the-batch');
+    verifyAES256(restricted, password);
     encryptPDF(path, password);
     verifyAES256(path, password);
     var read = $.PDFDocument.alloc.initWithURL($.NSURL.fileURLWithPath(path));
@@ -38,7 +46,7 @@ function verifyEncryption(args) {
     if (!brokenBefore.isEqualToData($.NSData.dataWithContentsOfFile(broken))) throw Error('Broken original changed');
     var items = ObjC.deepUnwrap($.NSFileManager.defaultManager.contentsOfDirectoryAtPathError(args[0], null));
     if (items.some(function(p) { return p.indexOf('.pdf-encrypt-') === 0; })) throw Error('Leaked temporary PDF');
-    return 'PASS: AES-256 R6/AESv3, password, pages, failure preservation, temporary cleanup, RC4 migration';
+    return 'PASS: AES-256 R6/AESv3, password, pages, failure preservation, temporary cleanup, RC4 migration, permissions-only PDF';
 }
 
 function run(args) {
